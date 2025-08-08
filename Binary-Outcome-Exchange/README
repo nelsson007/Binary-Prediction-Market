@@ -1,0 +1,333 @@
+# Binary Futures Market Smart Contract
+
+A decentralized binary prediction market platform built on the Stacks blockchain using Clarity smart contracts. This trustless platform allows users to create markets for binary outcome events, place bets, and claim winnings based on real-world outcomes.
+
+##  Features
+
+- **Trustless Prediction Markets**: Create and participate in binary outcome markets without intermediaries
+- **Flexible Market Creation**: Anyone can create markets with custom parameters
+- **Automated Payouts**: Smart contract handles all betting logic and payouts
+- **Platform Analytics**: Track total volume, markets created, and fees collected
+- **Emergency Controls**: Owner can pause the platform in case of emergencies
+- **Secure Validation**: Comprehensive input validation to prevent malicious activities
+
+##  Table of Contents
+
+- [Contract Overview](#contract-overview)
+- [Core Functionality](#core-functionality)
+- [Market Lifecycle](#market-lifecycle)
+- [Smart Contract Functions](#smart-contract-functions)
+- [Error Handling](#error-handling)
+- [Security Features](#security-features)
+- [Deployment](#deployment)
+- [Testing](#testing)
+- [Contributing](#contributing)
+- [License](#license)
+
+##  Contract Overview
+### Key Constants
+
+- **Platform Fee**: 2.5% (adjustable by owner, max 10%)
+- **Default Odds**: 50% when no bets exist
+- **Minimum Withdrawal**: 1,000 microSTX
+
+### Data Structures
+
+1. **Markets Map**: Stores all prediction market data
+2. **User Positions Map**: Tracks individual betting positions
+3. **Analytics Map**: Platform-wide statistics
+
+## Core Functionality
+
+### Market Creation
+Users can create binary prediction markets by specifying:
+- Market title and description
+- Betting deadline
+- Resolution deadline  
+- Outcome resolver address
+
+### Betting System
+- Users can bet on YES or NO outcomes
+- Dynamic odds based on betting pool ratios
+- Multiple bets allowed per user per market
+
+### Resolution & Payouts
+- Authorized resolvers determine final outcomes
+- Automatic payout calculations with platform fees
+- Anti-double-spending protections
+
+##  Market Lifecycle
+
+```
+1. Market Creation
+   ↓
+2. Betting Period (until betting deadline)
+   ↓
+3. Resolution Period (after resolution deadline)
+   ↓
+4. Payout Claims (winners claim rewards)
+```
+
+##  Smart Contract Functions
+### Read-Only Functions
+
+#### `get-market-details`
+```clarity
+(get-market-details (market-identifier uint))
+```
+Returns complete market information for a given market ID.
+
+#### `get-user-betting-position`
+```clarity
+(get-user-betting-position (market-identifier uint) (bettor-address principal))
+```
+Returns user's betting position in a specific market.
+
+#### `calculate-current-market-odds`
+```clarity
+(calculate-current-market-odds (market-identifier uint))
+```
+Calculates current YES outcome odds as a percentage.
+
+#### `calculate-potential-user-winnings`
+```clarity
+(calculate-potential-user-winnings (market-identifier uint) (bettor-address principal))
+```
+Calculates potential winnings for a user in a specific market.
+
+#### `get-platform-analytics`
+```clarity
+(get-platform-analytics (analytics-key (string-ascii 30)))
+```
+Returns platform analytics data (volume, markets, fees).
+
+#### `get-contract-balance`
+```clarity
+(get-contract-balance)
+```
+Returns current contract STX balance.
+
+### Public Functions
+
+#### `create-new-prediction-market`
+```clarity
+(create-new-prediction-market 
+  (market-title (string-ascii 100))
+  (market-description (string-ascii 500))
+  (betting-deadline uint)
+  (resolution-deadline uint)
+  (resolver-address principal))
+```
+Creates a new binary prediction market.
+
+**Validations:**
+- Contract not in emergency pause
+- Betting deadline > current time
+- Resolution deadline > betting deadline
+- Valid market description (not empty, ≤500 chars)
+- Valid resolver address (not contract or owner)
+
+#### `place-market-bet`
+```clarity
+(place-market-bet (market-identifier uint) (betting-on-yes-outcome bool) (bet-amount uint))
+```
+Places a bet on a market outcome.
+
+**Validations:**
+- Market exists and is active
+- Betting period still open
+- Valid bet amount (> 0)
+- User has sufficient STX balance
+
+#### `resolve-market-outcome`
+```clarity
+(resolve-market-outcome (market-identifier uint) (final-outcome (optional bool)))
+```
+Resolves a market outcome (only authorized resolver).
+
+**Parameters:**
+- `true`: YES wins
+- `false`: NO wins  
+- `none`: Market cancelled
+
+#### `claim-betting-rewards`
+```clarity
+(claim-betting-rewards (market-identifier uint))
+```
+Claims winnings from a resolved market.
+
+**Validations:**
+- Market is resolved
+- User hasn't already claimed
+- User has winning position
+- Contract has sufficient balance
+
+#### `deactivate-market-early`
+```clarity
+(deactivate-market-early (market-identifier uint))
+```
+Deactivates a market before resolution (creator or owner only).
+
+### Administrative Functions (Owner Only)
+
+#### `update-platform-commission-rate`
+```clarity
+(update-platform-commission-rate (new-commission-rate uint))
+```
+Updates platform fee rate (max 10%).
+
+#### `withdraw-platform-fees`
+```clarity
+(withdraw-platform-fees (withdrawal-amount uint))
+```
+Withdraws collected platform fees.
+
+**Validations:**
+- Amount > minimum withdrawal (1,000 microSTX)
+- Contract has sufficient balance
+
+#### `toggle-emergency-pause-mode`
+```clarity
+(toggle-emergency-pause-mode (pause-status bool))
+```
+Enables/disables emergency pause mode.
+
+##  Error Handling
+
+| Error Code | Constant | Description |
+|------------|----------|-------------|
+| u100 | ERR-OWNER-ONLY-ACCESS | Owner-only function called by non-owner |
+| u101 | ERR-MARKET-NOT-FOUND | Market ID doesn't exist |
+| u102 | ERR-UNAUTHORIZED-ACCESS | Unauthorized operation attempt |
+| u103 | ERR-INVALID-BET-AMOUNT | Invalid betting amount |
+| u104 | ERR-BETTING-PERIOD-CLOSED | Betting period has ended |
+| u105 | ERR-MARKET-ALREADY-RESOLVED | Market outcome already determined |
+| u106 | ERR-INVALID-OUTCOME-VALUE | Invalid outcome value provided |
+| u107 | ERR-INSUFFICIENT-USER-BALANCE | User lacks sufficient STX |
+| u108 | ERR-MARKET-STILL-ACTIVE | Market is still in active state |
+| u109 | ERR-INVALID-TIME-PARAMETER | Invalid timestamp parameter |
+| u110 | ERR-REWARDS-ALREADY-CLAIMED | User already claimed rewards |
+| u111 | ERR-INVALID-INPUT-DATA | Invalid input data provided |
+| u112 | ERR-INSUFFICIENT-FUNDS | Contract lacks sufficient funds |
+
+##  Security Features
+### Input Validation
+- Market descriptions validated for length and content
+- Resolver addresses checked to prevent conflicts of interest
+- Withdrawal amounts verified against available balance
+- Time parameters validated for logical consistency
+
+### Access Controls
+- Owner-only administrative functions
+- Resolver-only market resolution
+- Creator/owner-only market deactivation
+
+### Financial Safety
+- Balance verification before all transfers
+- Platform fee limits (max 10%)
+- Minimum withdrawal amounts
+- Emergency pause capability
+
+### Anti-Exploitation
+- Prevent double claiming of rewards
+- Validate market states before operations
+- Comprehensive error handling
+
+##  Deployment
+### Prerequisites
+- [Clarinet](https://github.com/hirosystems/clarinet) installed
+- Stacks wallet for deployment
+- STX tokens for deployment fees
+
+### Steps
+1. **Clone the repository**
+```bash
+git clone <repository-url>
+cd binary-futures-market
+```
+2. **Initialize Clarinet project**
+```bash
+clarinet new binary-prediction-market
+cd binary-prediction-market
+```
+3. **Add the contract**
+```bash
+# Copy the contract file to contracts/
+cp path/to/Binary-Futures-Market.clar contracts/
+```
+4. **Update Clarinet.toml**
+```toml
+[contracts.binary-futures-market]
+path = "contracts/Binary-Futures-Market.clar"
+```
+5. **Check contract syntax**
+```bash
+clarinet check
+```
+6. **Run tests**
+```bash
+clarinet test
+```
+7. **Deploy to testnet/mainnet**
+```bash
+clarinet deploy --network testnet
+```
+##  Testing
+### Unit Tests
+Create comprehensive tests covering:
+- Market creation with various parameters
+- Betting scenarios (single/multiple bets)
+- Resolution outcomes (YES/NO/cancelled)
+- Payout calculations
+- Administrative functions
+- Error conditions
+
+### Test Example
+```typescript
+import { describe, it, expect } from "vitest";
+
+describe("Binary Futures Market Tests", () => {
+  it("should create a new market successfully", () => {
+    // Test market creation
+  });
+  
+  it("should place bets correctly", () => {
+    // Test betting functionality
+  });
+  
+  it("should calculate odds accurately", () => {
+    // Test odds calculation
+  });
+});
+```
+##  Usage Examples
+### Creating a Market
+```clarity
+;; Create a market for "Will Bitcoin reach $100k by Dec 2024?"
+(contract-call? .binary-futures-market create-new-prediction-market
+  "Bitcoin $100k by Dec 2024"
+  "Will Bitcoin (BTC) reach $100,000 USD by December 31, 2024?"
+  u1735689600  ;; Betting deadline (Dec 30, 2024)
+  u1735776000  ;; Resolution deadline (Dec 31, 2024)
+  'SP1EXAMPLE...RESOLVER-ADDRESS)
+```
+### Placing a Bet
+```clarity
+;; Bet 1000 microSTX on YES outcome for market #1
+(contract-call? .binary-futures-market place-market-bet
+  u1      ;; Market ID
+  true    ;; Betting on YES
+  u1000)  ;; Bet amount in microSTX
+```
+### Resolving a Market
+```clarity
+;; Resolve market #1 with YES outcome (only resolver can do this)
+(contract-call? .binary-futures-market resolve-market-outcome
+  u1           ;; Market ID
+  (some true)) ;; YES wins
+```
+### Claiming Winnings
+```clarity
+;; Claim winnings from market #1
+(contract-call? .binary-futures-market claim-betting-rewards u1)
+```
